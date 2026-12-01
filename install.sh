@@ -4,6 +4,7 @@ set -euo pipefail
 
 REPO="${XUPANEL_REPO:-quangvlog/xupanel-release}"
 RELEASE="${XUPANEL_VERSION:-latest}"
+SIGN_PUB="yT+yRzDseP/SPXMbhB5xJCPS57XoHjDRxFEpmVqUb9c="
 BIN_DIR="${XUPANEL_BIN_DIR:-}"
 DATA=/var/lib/xupanel
 LOG=/var/log/xupanel-install.log
@@ -75,14 +76,25 @@ run apt-get install -y p7zip-rar || true
 if [ -z "$BIN_DIR" ]; then
   BIN_DIR="$(mktemp -d)"
   trap 'rm -rf "$BIN_DIR"' EXIT
-  if [ "$RELEASE" = latest ]; then
-    BASE="https://github.com/$REPO/releases/latest/download"
-  else
-    BASE="https://github.com/$REPO/releases/download/$RELEASE"
+  TAG="$RELEASE"
+  if [ "$TAG" = latest ]; then
+    TAG="$(curl -fsSIL --retry 3 -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>>"$LOG")"
+    TAG="${TAG##*/}"
   fi
+  [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "khong xac dinh duoc phien ban moi nhat"
+  BASE="https://github.com/$REPO/releases/download/$TAG"
   PKG="xupanel-linux-$ARCH.tar.gz"
   run curl -fsSL --retry 3 -o "$BIN_DIR/$PKG" "$BASE/$PKG" || die "khong tai duoc $BASE/$PKG"
   run curl -fsSL --retry 3 -o "$BIN_DIR/SHA256SUMS" "$BASE/SHA256SUMS" || die "khong tai duoc SHA256SUMS"
+  run curl -fsSL --retry 3 -o "$BIN_DIR/SHA256SUMS.sig" "$BASE/SHA256SUMS.sig" || die "khong tai duoc SHA256SUMS.sig"
+  if openssl version 2>/dev/null | grep -q '^OpenSSL 3'; then
+    { printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; printf '%s' "$SIGN_PUB" | base64 -d; } >"$BIN_DIR/pub.der"
+    { printf 'xupanel %s\n' "$TAG"; cat "$BIN_DIR/SHA256SUMS"; } >"$BIN_DIR/msg"
+    base64 -d "$BIN_DIR/SHA256SUMS.sig" >"$BIN_DIR/sig.bin" 2>>"$LOG" || die "chu ky so hong"
+    openssl pkeyutl -verify -pubin -keyform DER -inkey "$BIN_DIR/pub.der" -rawin -in "$BIN_DIR/msg" -sigfile "$BIN_DIR/sig.bin" >>"$LOG" 2>&1 || die "chu ky so khong hop le, ban phat hanh co the bi sua"
+  else
+    echo "Canh bao: OpenSSL cu (duoi 3.0), bo qua kiem tra chu ky so, chi kiem tra SHA256" >>"$LOG"
+  fi
   (cd "$BIN_DIR" && grep " $PKG\$" SHA256SUMS | sha256sum -c --quiet -) >>"$LOG" 2>&1 || die "checksum khong khop, tep tai ve bi hong hoac bi sua"
   run tar -xzf "$BIN_DIR/$PKG" -C "$BIN_DIR"
 fi
