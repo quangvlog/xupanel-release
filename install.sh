@@ -155,8 +155,6 @@ PORT="$(sed -n 's/.*"port": *\([0-9]*\).*/\1/p' "$DATA/panel.json")"
 
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   run ufw allow "$PORT/tcp"
-  run ufw allow "$(( PORT >= 65535 ? PORT - 1 : PORT + 1 ))/tcp"
-  run ufw allow "$(( PORT >= 65534 ? PORT - 2 : PORT + 2 ))/tcp"
   run ufw allow 80/tcp
   run ufw allow 443/tcp
 fi
