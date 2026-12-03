@@ -14,6 +14,7 @@ STAGING=""
 
 die() { echo; echo "Loi: $*" >&2; echo "Chi tiet: $LOG" >&2; exit 1; }
 run() { "$@" >>"$LOG" 2>&1; }
+aptget() { run apt-get -o DPkg::Lock::Timeout=900 "$@"; }
 
 [ "$(id -u)" = 0 ] || { echo "Loi: can chay bang root (sudo)" >&2; exit 1; }
 : >"$LOG"
@@ -61,6 +62,14 @@ fi
 echo "Dang cai dat xupanel, vui long doi 1-2 phut..."
 
 export DEBIAN_FRONTEND=noninteractive
+if [ -d /etc/apt/apt.conf.d ]; then
+  printf 'APT::Periodic::Unattended-Upgrade "0";\n' >/etc/apt/apt.conf.d/99xupanel-no-auto-upgrade
+  if systemctl is-active --quiet apt-daily-upgrade.service; then
+    echo "Dang dung tu cap nhat cua he dieu hanh (unattended-upgrades), co the mat vai phut..."
+    run systemctl stop apt-daily-upgrade.service || true
+    run dpkg --configure -a || true
+  fi
+fi
 CDROM='^[[:space:]]*deb(-src)?[[:space:]]+(\[[^]]*\][[:space:]]+)?(cdrom:|file:/+(media/)?cdrom)'
 for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
   [ -f "$f" ] && grep -Eq "$CDROM" "$f" || continue
@@ -69,16 +78,16 @@ for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
   sed -Ei "s@($CDROM)@# \\1@" "$f"
 done
 if ! command -v curl >/dev/null; then
-  run apt-get update || die "apt-get update loi, kiem tra nguon tai goi trong /etc/apt/sources.list"
-  run apt-get install -y curl ca-certificates || die "khong cai duoc curl"
+  aptget update || die "apt-get update loi, kiem tra nguon tai goi trong /etc/apt/sources.list"
+  aptget install -y curl ca-certificates || die "khong cai duoc curl"
 fi
 # 7-Zip cho muc File: giai nen .rar, .7z va zip co mat khau (khong bat buoc, loi thi bo qua).
 # p7zip-rar nam trong kho multiverse (Ubuntu) hoac non-free (Debian), may khong bat kho nay thi chi thieu phan .rar.
-command -v 7z >/dev/null || run apt-get install -y p7zip-full || { run apt-get update && run apt-get install -y p7zip-full; } || true
-run apt-get install -y p7zip-rar || true
+command -v 7z >/dev/null || aptget install -y p7zip-full || { aptget update && aptget install -y p7zip-full; } || true
+aptget install -y p7zip-rar || true
 if [ "$ID" = debian ]; then
   for c in sudo ufw; do
-    command -v "$c" >/dev/null || run apt-get install -y "$c" || { run apt-get update && run apt-get install -y "$c"; } || die "khong cai duoc $c"
+    command -v "$c" >/dev/null || aptget install -y "$c" || { aptget update && aptget install -y "$c"; } || die "khong cai duoc $c"
   done
 fi
 
