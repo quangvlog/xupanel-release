@@ -1,6 +1,7 @@
 #!/bin/bash
 # scripts/install.sh
 set -euo pipefail
+export PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
 
 REPO="${XUPANEL_REPO:-quangvlog/xupanel-release}"
 RELEASE="${XUPANEL_VERSION:-latest}"
@@ -17,8 +18,11 @@ run() { "$@" >>"$LOG" 2>&1; }
 [ "$(id -u)" = 0 ] || { echo "Loi: can chay bang root (sudo)" >&2; exit 1; }
 : >"$LOG"
 . /etc/os-release
-[ "${ID:-}" = ubuntu ] || die "xupanel hien chi ho tro Ubuntu"
-[ "${VERSION_ID%%.*}" -ge 20 ] || die "can Ubuntu 20.04 tro len, may dang chay $VERSION_ID"
+case "${ID:-}" in
+  ubuntu) [ "${VERSION_ID%%.*}" -ge 20 ] || die "can Ubuntu 20.04 tro len, may dang chay $VERSION_ID" ;;
+  debian) [ "${VERSION_ID%%.*}" -ge 11 ] 2>/dev/null || die "can Debian 11 tro len, may dang chay ${VERSION_ID:-ban testing/unstable}" ;;
+  *) die "xupanel hien chi ho tro Ubuntu 20.04+ va Debian 11+" ;;
+esac
 case "$(uname -m)" in
   x86_64) ARCH=amd64 ;;
   aarch64) ARCH=arm64 ;;
@@ -69,9 +73,14 @@ if ! command -v curl >/dev/null; then
   run apt-get install -y curl ca-certificates || die "khong cai duoc curl"
 fi
 # 7-Zip cho muc File: giai nen .rar, .7z va zip co mat khau (khong bat buoc, loi thi bo qua).
-# p7zip-rar nam trong kho multiverse, may khong bat kho nay thi chi thieu phan .rar.
+# p7zip-rar nam trong kho multiverse (Ubuntu) hoac non-free (Debian), may khong bat kho nay thi chi thieu phan .rar.
 command -v 7z >/dev/null || run apt-get install -y p7zip-full || { run apt-get update && run apt-get install -y p7zip-full; } || true
 run apt-get install -y p7zip-rar || true
+if [ "$ID" = debian ]; then
+  for c in sudo ufw; do
+    command -v "$c" >/dev/null || run apt-get install -y "$c" || { run apt-get update && run apt-get install -y "$c"; } || die "khong cai duoc $c"
+  done
+fi
 
 if [ -z "$BIN_DIR" ]; then
   BIN_DIR="$(mktemp -d)"
