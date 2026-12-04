@@ -124,6 +124,7 @@ id xupanel >/dev/null 2>&1 || run useradd --system --user-group --no-create-home
 id www >/dev/null 2>&1 || run useradd --system --user-group --no-create-home --home-dir /www/wwwroot --shell /usr/sbin/nologin www
 
 install -m 0755 "$BIN_DIR/xupanel" /usr/local/bin/xupanel
+[ -e /usr/local/bin/xp ] || ln -s /usr/local/bin/xupanel /usr/local/bin/xp
 install -m 0755 "$BIN_DIR/xupanel-helper" /usr/local/sbin/xupanel-helper
 install -d -m 0700 -o xupanel -g xupanel "$DATA"
 install -d -m 0755 -o xupanel -g xupanel /var/lib/xupanel-acme
